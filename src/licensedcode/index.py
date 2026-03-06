@@ -149,6 +149,9 @@ class LicenseIndex(object):
 
         'sets_by_rid',
         'msets_by_rid',
+        'high_sets_by_rid',
+        'high_msets_by_rid',
+        'tids_to_approx_rids',
 
         'rid_by_hash',
         'rules_automaton',
@@ -211,6 +214,11 @@ class LicenseIndex(object):
         # mapping-like of rule int id -> tokens ids sets/multisets
         self.sets_by_rid = []
         self.msets_by_rid = []
+        # pre-computed legalese-only subsets (implements the FIXME above)
+        self.high_sets_by_rid = []
+        self.high_msets_by_rid = []
+        # inverted index: legalese token id -> list of approx-matchable rule ids
+        self.tids_to_approx_rids = {}
 
         # mapping of hash -> single int rid for hash match: duplicated rules are not allowed
         self.rid_by_hash = {}
@@ -338,6 +346,8 @@ class LicenseIndex(object):
         self.high_postings_by_rid = high_postings_by_rid = [None] * len_rules
         self.sets_by_rid = sets_by_rid = [None] * len_rules
         self.msets_by_rid = msets_by_rid = [None] * len_rules
+        self.high_sets_by_rid = high_sets_by_rid = [None] * len_rules
+        self.high_msets_by_rid = high_msets_by_rid = [None] * len_rules
 
         # track all duplicate rules: fail and report dupes at once at the end
         dupe_rules_by_hash = defaultdict(list)
@@ -512,16 +522,14 @@ class LicenseIndex(object):
             msets_by_rid[rid] = mset
 
             ####################################################################
-            ####################################################################
-            # FIXME!!!!!!! we should store them: we need them and we recompute
-            # them later at match time
+            # Store the legalese-only subsets so match time can use them
+            # directly instead of recomputing via Python list comprehension.
             tids_set_high = match_set.high_tids_set_subset(
                 tids_set, len_legalese)
             mset_high = match_set.high_multiset_subset(
                 mset, len_legalese, _use_bigrams=USE_BIGRAM_MULTISETS)
-
-            # FIXME!!!!!!!
-            ####################################################################
+            high_sets_by_rid[rid] = tids_set_high
+            high_msets_by_rid[rid] = mset_high
             ####################################################################
 
             ####################
@@ -532,6 +540,18 @@ class LicenseIndex(object):
 
             rule.high_length = match_set_multiset_counter(mset_high)
             rule.compute_thresholds()
+
+        ########################################################################
+        # Build legalese inverted index: tid -> list of approx-matchable rids.
+        # Used in compute_candidates to skip rules with no legalese overlap.
+        ########################################################################
+        tids_to_approx_rids = defaultdict(list)
+        for rid in self.approx_matchable_rids:
+            s = high_sets_by_rid[rid]
+            if s is not None:
+                for tid in s:
+                    tids_to_approx_rids[tid].append(rid)
+        self.tids_to_approx_rids = dict(tids_to_approx_rids)
 
         ########################################################################
         # Finalize index data structures

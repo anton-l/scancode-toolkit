@@ -273,10 +273,27 @@ def compute_candidates(query_run, idx, matchable_rids, top=50,
     sortable_candidates_append = sortable_candidates.append
 
     sets_by_rid = idx.sets_by_rid
+    high_sets_by_rid = idx.high_sets_by_rid
 
-    for rid, rule in enumerate(idx.rules_by_rid):
-        if rid not in matchable_rids:
-            continue
+    # Use the legalese inverted index to find only rules that share at least
+    # one legalese token with this query run, skipping all others.
+    # Rules skipped here would fail the high_intersection filter in
+    # compare_token_sets anyway, so results are identical.
+    tids_to_approx_rids = idx.tids_to_approx_rids
+    qset_high = high_tids_set_subset(qset, len_legalese)
+    if qset_high:
+        candidate_rids = set()
+        for tid in qset_high:
+            rids = tids_to_approx_rids.get(tid)
+            if rids:
+                candidate_rids.update(rids)
+        candidate_rids &= matchable_rids
+    else:
+        candidate_rids = set()
+
+    rules_by_rid = idx.rules_by_rid
+    for rid in candidate_rids:
+        rule = rules_by_rid[rid]
 
         scores_vectors, high_set_intersection = compare_token_sets(
             qset=qset,
@@ -288,7 +305,8 @@ def compute_candidates(query_run, idx, matchable_rids, top=50,
             unique=True,
             rule=rule,
             filter_non_matching=True,
-            high_resemblance_threshold=high_resemblance_threshold)
+            high_resemblance_threshold=high_resemblance_threshold,
+            precomputed_high_iset=high_sets_by_rid[rid])
 
         if scores_vectors:
             svr, svf = scores_vectors
@@ -372,19 +390,27 @@ def compare_token_sets(qset, iset,
         len_legalese, unique,
         rule,
         filter_non_matching=True,
-        high_resemblance_threshold=0.8):
+        high_resemblance_threshold=0.8,
+        precomputed_high_iset=None):
     """
     Compare a `qset` query set or multiset with a `iset` index rule set or
     multiset. Return a tuple of (ScoresVector tuple, intersection) from
     comparing the sets. The ScoresVector is designed to be used as a rank
     sorting key to rank multiple set intersections. Return (None, None) if there
     is no relevant intersection between sets.
+
+    If `precomputed_high_iset` is provided it is the pre-computed legalese-only
+    subset of `iset`, allowing the high_intersection to be computed as a fast
+    C-level set operation instead of a Python list comprehension.
     """
     intersection = intersector(qset, iset)
     if not intersection:
         return None, None
 
-    high_intersection = high_intersection_filter(intersection, len_legalese)
+    if precomputed_high_iset is not None:
+        high_intersection = intersector(intersection, precomputed_high_iset)
+    else:
+        high_intersection = high_intersection_filter(intersection, len_legalese)
 
     if filter_non_matching:
         if not high_intersection:
