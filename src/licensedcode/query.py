@@ -66,6 +66,8 @@ only a few lines of text as can happen with minified JavaScript. In these cases
 counting lines is useless and other heuristic are needed.
 """
 
+MAX_QUERY_TOKENS = 1_000_000
+
 # Tracing flags
 TRACE = False
 TRACE_QR = False

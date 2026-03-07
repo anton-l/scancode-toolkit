@@ -63,6 +63,7 @@ from plugincode import output
 from scancode import ScancodeError
 from scancode import ScancodeCliUsageError
 from scancode import notice
+from licensedcode.query import MAX_QUERY_TOKENS
 from scancode import print_about
 from scancode import Scanner
 from scancode.help import epilog_text
@@ -550,6 +551,7 @@ def run_scan(
     strip_root=False,
     full_root=False,
     max_in_memory=10000,
+    max_query_tokens=MAX_QUERY_TOKENS,
     processes=1,
     timeout=120,
     quiet=True,
@@ -586,6 +588,7 @@ def run_scan(
 
     plugins_option_defaults = {clio.name: clio.default for clio in plugin_options}
     requested_options = dict(plugins_option_defaults)
+    kwargs['max_query_tokens'] = max_query_tokens
     requested_options.update(kwargs)
 
     if not echo_func:

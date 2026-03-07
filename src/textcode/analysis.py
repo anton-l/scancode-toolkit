@@ -335,7 +335,7 @@ def unicode_text_lines(location, decrlf=False):
 
 def _unicode_text_lines(location):
     with open(location, 'rb') as f:
-        for line in f.read().splitlines(True):
+        for line in f:
             yield as_unicode(line)
 
 
