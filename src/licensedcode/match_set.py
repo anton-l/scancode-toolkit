@@ -295,6 +295,18 @@ def compute_candidates(query_run, idx, matchable_rids, top=50,
     for rid in candidate_rids:
         rule = rules_by_rid[rid]
 
+        # Fast legalese pre-filter: both operands are tiny intbitsets (~20-50
+        # tokens each), so this is ~20x cheaper than the full qset & iset below.
+        # Mathematically: qset_high & high_sets_by_rid[rid]
+        #   == (qset & iset) & high_sets_by_rid[rid]  (provably identical)
+        # so candidates that fail here would return (None, None) from
+        # compare_token_sets anyway.
+        high_set_intersection = tids_sets_intersector(qset_high, high_sets_by_rid[rid])
+        if not high_set_intersection:
+            continue
+        if tids_set_counter(high_set_intersection) < rule.get_min_high_matched_length(unique=True):
+            continue
+
         scores_vectors, high_set_intersection = compare_token_sets(
             qset=qset,
             iset=sets_by_rid[rid],
@@ -306,7 +318,7 @@ def compute_candidates(query_run, idx, matchable_rids, top=50,
             rule=rule,
             filter_non_matching=True,
             high_resemblance_threshold=high_resemblance_threshold,
-            precomputed_high_iset=high_sets_by_rid[rid])
+            precomputed_high_intersection=high_set_intersection)
 
         if scores_vectors:
             svr, svf = scores_vectors
@@ -391,7 +403,8 @@ def compare_token_sets(qset, iset,
         rule,
         filter_non_matching=True,
         high_resemblance_threshold=0.8,
-        precomputed_high_iset=None):
+        precomputed_high_iset=None,
+        precomputed_high_intersection=None):
     """
     Compare a `qset` query set or multiset with a `iset` index rule set or
     multiset. Return a tuple of (ScoresVector tuple, intersection) from
@@ -402,12 +415,18 @@ def compare_token_sets(qset, iset,
     If `precomputed_high_iset` is provided it is the pre-computed legalese-only
     subset of `iset`, allowing the high_intersection to be computed as a fast
     C-level set operation instead of a Python list comprehension.
+
+    If `precomputed_high_intersection` is provided it is the already-computed
+    legalese intersection (qset_high & high_sets_by_rid[rid]), skipping
+    recomputation from the full intersection.
     """
     intersection = intersector(qset, iset)
     if not intersection:
         return None, None
 
-    if precomputed_high_iset is not None:
+    if precomputed_high_intersection is not None:
+        high_intersection = precomputed_high_intersection
+    elif precomputed_high_iset is not None:
         high_intersection = intersector(intersection, precomputed_high_iset)
     else:
         high_intersection = high_intersection_filter(intersection, len_legalese)
