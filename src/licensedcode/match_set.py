@@ -275,37 +275,36 @@ def compute_candidates(query_run, idx, matchable_rids, top=50,
     sets_by_rid = idx.sets_by_rid
     high_sets_by_rid = idx.high_sets_by_rid
 
-    # Use the legalese inverted index to find only rules that share at least
-    # one legalese token with this query run, skipping all others.
-    # Rules skipped here would fail the high_intersection filter in
-    # compare_token_sets anyway, so results are identical.
+    # Use the legalese inverted index to find candidates, counting how many
+    # legalese tokens each rule shares with this query run.
+    # rid_matchcount[rid] == len(qset_high & high_sets_by_rid[rid]) exactly,
+    # because tids_to_approx_rids is built from the same legalese sets.
+    # We therefore apply the min_high_matched_length filter here during
+    # candidate generation, eliminating the separate pre-filter loop entirely.
     tids_to_approx_rids = idx.tids_to_approx_rids
     qset_high = high_tids_set_subset(qset, len_legalese)
+    rules_by_rid = idx.rules_by_rid
     if qset_high:
-        candidate_rids = set()
+        rid_matchcount = defaultdict(int)
         for tid in qset_high:
             rids = tids_to_approx_rids.get(tid)
             if rids:
-                candidate_rids.update(rids)
-        candidate_rids &= matchable_rids
+                for rid in rids:
+                    rid_matchcount[rid] += 1
+        candidate_rids = [
+            rid for rid, cnt in rid_matchcount.items()
+            if rid in matchable_rids
+            and cnt >= rules_by_rid[rid].min_high_matched_length_unique
+        ]
     else:
-        candidate_rids = set()
+        candidate_rids = []
 
-    rules_by_rid = idx.rules_by_rid
     for rid in candidate_rids:
         rule = rules_by_rid[rid]
 
-        # Fast legalese pre-filter: both operands are tiny intbitsets (~20-50
-        # tokens each), so this is ~20x cheaper than the full qset & iset below.
-        # Mathematically: qset_high & high_sets_by_rid[rid]
-        #   == (qset & iset) & high_sets_by_rid[rid]  (provably identical)
-        # so candidates that fail here would return (None, None) from
-        # compare_token_sets anyway.
+        # Recompute the legalese intersection for the survivors (cheap: both sets
+        # are tiny) to pass as precomputed_high_intersection to compare_token_sets.
         high_set_intersection = tids_sets_intersector(qset_high, high_sets_by_rid[rid])
-        if not high_set_intersection:
-            continue
-        if tids_set_counter(high_set_intersection) < rule.get_min_high_matched_length(unique=True):
-            continue
 
         scores_vectors, high_set_intersection = compare_token_sets(
             qset=qset,
