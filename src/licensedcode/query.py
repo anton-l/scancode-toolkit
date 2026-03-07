@@ -115,9 +115,14 @@ def build_query(
     text_line_threshold=15,
     bin_line_threshold=50,
     start_line=1,
+    max_query_tokens=None,
 ):
     """
     Return a Query built from location or query string given an index.
+
+    ``max_query_tokens`` caps the number of known tokens processed per file.
+    Tokens beyond this limit are silently ignored. Set to None (default) for
+    no limit.
     """
     if location:
         T = typecode.get_type(location)
@@ -132,6 +137,7 @@ def build_query(
                 idx=idx,
                 line_threshold=bin_line_threshold,
                 start_line=start_line,
+                max_query_tokens=max_query_tokens,
             )
         else:
             # for text
@@ -140,6 +146,7 @@ def build_query(
                 idx=idx,
                 line_threshold=text_line_threshold,
                 start_line=start_line,
+                max_query_tokens=max_query_tokens,
             )
     else:
         # a string is always considered text
@@ -147,6 +154,7 @@ def build_query(
             query_string=query_string,
             idx=idx,
             start_line=start_line,
+            max_query_tokens=max_query_tokens,
         )
 
     return qry
@@ -201,6 +209,7 @@ class Query(object):
         line_threshold=LINES_THRESHOLD,
         start_line=1,
         _test_mode=False,
+        max_query_tokens=None,
     ):
         """
         Initialize the query from a file `location` or `query_string` string for
@@ -285,6 +294,7 @@ class Query(object):
         self.tokenize_and_build_runs(
             tokens_by_line=tokens_by_line,
             line_threshold=line_threshold,
+            max_query_tokens=max_query_tokens,
         )
 
         len_legalese = idx.len_legalese
@@ -524,7 +534,7 @@ class Query(object):
             logger_debug(f'  self.unknowns_by_pos: {self.unknowns_by_pos}')
             logger_debug(f'  self.stopwords_by_pos: {self.stopwords_by_pos}')
 
-    def tokenize_and_build_runs(self, tokens_by_line, line_threshold=4):
+    def tokenize_and_build_runs(self, tokens_by_line, line_threshold=4, max_query_tokens=None):
         """
         Tokenize this query and populate tokens and query_runs at each break
         point. Only keep known token ids but consider unknown token ids to break
@@ -534,8 +544,11 @@ class Query(object):
         is an iterator of lines (eg. lists) of token ids.
 
         `line_threshold` is the number of empty or junk lines to break a new run.
+
+        `max_query_tokens` caps the number of known tokens processed. Tokens
+        beyond this limit are silently ignored. None means no limit.
         """
-        self._tokenize_and_build_runs(tokens_by_line, line_threshold)
+        self._tokenize_and_build_runs(tokens_by_line, line_threshold, max_query_tokens)
 
         if TRACE_QR:
             print()
@@ -565,7 +578,7 @@ class Query(object):
                 print(' ' , repr(qr))
             print()
 
-    def _tokenize_and_build_runs(self, tokens_by_line, line_threshold=4):
+    def _tokenize_and_build_runs(self, tokens_by_line, line_threshold=4, max_query_tokens=None):
         len_legalese = self.idx.len_legalese
         digit_only_tids = self.idx.digit_only_tids
 
@@ -620,6 +633,11 @@ class Query(object):
                         line_has_good_tokens = True
                     query_run.end = pos
                     pos += 1
+                    if max_query_tokens and pos >= max_query_tokens:
+                        break
+
+            if max_query_tokens and pos >= max_query_tokens:
+                break
 
             if line_is_all_digit:
                 # close current run and start new query run

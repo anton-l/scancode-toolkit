@@ -155,6 +155,7 @@ def get_licenses(
     license_diagnostics=False,
     deadline=sys.maxsize,
     unknown_licenses=False,
+    max_query_tokens=None,
     **kwargs,
 ):
     """
@@ -192,6 +193,7 @@ def get_licenses(
         min_score=min_score,
         deadline=deadline,
         unknown_licenses=unknown_licenses,
+        max_query_tokens=max_query_tokens,
         **kwargs,
     )
 

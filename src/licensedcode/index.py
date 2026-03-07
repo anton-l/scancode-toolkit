@@ -150,7 +150,6 @@ class LicenseIndex(object):
         'sets_by_rid',
         'msets_by_rid',
         'high_sets_by_rid',
-        'high_msets_by_rid',
         'tids_to_approx_rids',
 
         'rid_by_hash',
@@ -216,7 +215,6 @@ class LicenseIndex(object):
         self.msets_by_rid = []
         # pre-computed legalese-only subsets (implements the FIXME above)
         self.high_sets_by_rid = []
-        self.high_msets_by_rid = []
         # inverted index: legalese token id -> list of approx-matchable rule ids
         self.tids_to_approx_rids = {}
 
@@ -347,7 +345,6 @@ class LicenseIndex(object):
         self.sets_by_rid = sets_by_rid = [None] * len_rules
         self.msets_by_rid = msets_by_rid = [None] * len_rules
         self.high_sets_by_rid = high_sets_by_rid = [None] * len_rules
-        self.high_msets_by_rid = high_msets_by_rid = [None] * len_rules
 
         # track all duplicate rules: fail and report dupes at once at the end
         dupe_rules_by_hash = defaultdict(list)
@@ -529,7 +526,6 @@ class LicenseIndex(object):
             mset_high = match_set.high_multiset_subset(
                 mset, len_legalese, _use_bigrams=USE_BIGRAM_MULTISETS)
             high_sets_by_rid[rid] = tids_set_high
-            high_msets_by_rid[rid] = mset_high
             ####################################################################
 
             ####################
@@ -926,6 +922,7 @@ class LicenseIndex(object):
         unknown_licenses=False,
         deadline=sys.maxsize,
         _skip_hash_match=False,
+        max_query_tokens=None,
         **kwargs,
     ):
         """
@@ -963,6 +960,7 @@ class LicenseIndex(object):
             idx=self,
             text_line_threshold=15,
             bin_line_threshold=50,
+            max_query_tokens=max_query_tokens,
         )
 
         if TRACE:
