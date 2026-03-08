@@ -146,7 +146,7 @@ def get_matched_spans(positions, matchables):
     """
     for rid, match_qstart, match_qend, istart, iend in positions:
 
-        qspan = Span(list(range(match_qstart, match_qend)))
+        qspan = Span(match_qstart, match_qend - 1)
         # TODO: this should be optimized?
         # e.g. with not qspan.set.issubset(matchables):
         if any(p not in matchables for p in qspan):
@@ -155,7 +155,7 @@ def get_matched_spans(positions, matchables):
                 'any(p not in matchables for p in qspan)',
                 'discarding rule:', rid)
             continue
-        ispan = Span(list(range(istart, iend)))
+        ispan = Span(istart, iend - 1)
         yield rid, qspan, ispan
 
 

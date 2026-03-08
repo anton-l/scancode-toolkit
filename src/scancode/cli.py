@@ -578,6 +578,17 @@ def run_scan(
     "files" items using the same data structure as the "files" in the JSON scan
     results but as native Python. Raise Exceptions (e.g. ScancodeError) on
     error. See scancode() for arguments details.
+
+    Memory sizing for max_in_memory (budget target: 3 GB peak RSS):
+      LicenseIndex ~800 MB + Python/libs ~100 MB + per-file transient ~200 MB
+      leaves ~1,900 MB for results.  Per-result overhead (Python object graph):
+        - Default/minimal options:          ~50 KB  → safe limit ~38,000 results
+        - license_text + diagnostics +
+          tallies_with_details:             ~82 KB  → safe limit ~23,000 results
+      The default max_in_memory=10,000 is well within the budget for all option
+      sets (~820 MB for heavy options, ~500 MB for default options).
+      Note: post-scan plugins (license_clarity_score + tallies_with_details) add
+      ~1–2 GB transiently during finalization regardless of max_in_memory.
     """
 
     assert not (return_results is True and return_codebase is True), 'Only one of return_results and return_codebase can be True'

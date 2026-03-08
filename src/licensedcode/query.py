@@ -750,6 +750,8 @@ class QueryRun(object):
         'digit_only_tids',
         '_low_matchables',
         '_high_matchables',
+        '_matchables',
+        '_is_digits_only',
     )
 
     def __init__(self, query, start, end=None):
@@ -767,6 +769,8 @@ class QueryRun(object):
         self.digit_only_tids = self.query.idx.digit_only_tids
         self._low_matchables = None
         self._high_matchables = None
+        self._matchables = None
+        self._is_digits_only = None
 
     def __len__(self):
         if self.end is None:
@@ -812,8 +816,9 @@ class QueryRun(object):
         """
         Return True if this query run contains only digit tokens.
         """
-        # FIXME: this should be cached
-        return intbitset(self.tokens).issubset(self.digit_only_tids)
+        if self._is_digits_only is None:
+            self._is_digits_only = intbitset(self.tokens).issubset(self.digit_only_tids)
+        return self._is_digits_only
 
     def is_matchable(self, include_low=False, qspans=None):
         """
@@ -842,7 +847,9 @@ class QueryRun(object):
         """
         Return a set of every matchable token ids positions for this query.
         """
-        return self.low_matchables | self.high_matchables
+        if self._matchables is None:
+            self._matchables = self.low_matchables | self.high_matchables
+        return self._matchables
 
     def matchable_tokens(self):
         """
@@ -889,6 +896,7 @@ class QueryRun(object):
             self.query.subtract(qspan)
             self._high_matchables = self.high_matchables.difference_update(qspan)
             self._low_matchables = self.low_matchables.difference_update(qspan)
+            self._matchables = None
 
     def to_dict(self, brief=False, comprehensive=False, include_high=False):
         """

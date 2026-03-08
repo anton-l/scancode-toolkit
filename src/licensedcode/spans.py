@@ -423,16 +423,13 @@ class Span(Set):
         >>> Span([1, 2]).distance_to(Span(range(4, 52)))
         2
         """
-        if self.overlap(other):
-            return 0
-
-        if self.touch(other):
-            return 1
-
         if self.is_before(other):
             return other.start - self.end
-        else:
+        if other.is_before(self):
             return self.start - other.end
+        if self.overlap(other):
+            return 0
+        return 1  # non-contiguous spans with overlapping endpoint range but no shared positions
 
     @staticmethod
     def from_ints(ints):
